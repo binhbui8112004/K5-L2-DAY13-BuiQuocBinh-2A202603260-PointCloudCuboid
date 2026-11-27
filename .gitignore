@@ -28,6 +28,7 @@ calib.json
 *.pdf
 *.docx
 *.pptx
+report/individual/images/
 !docs/assets/hero.png
 !docs/assets/coordinates.png
 !docs/assets/workflow.png
