@@ -1,0 +1,114 @@
+# Báo cáo Day 13 — Bùi Quốc Bình, 2A202603260
+
+## 1. Kết luận trước
+
+- **Thông tin cá nhân và môi trường:** Mã số học viên `2A202603260`, task `D13-2A202603260`. Bộ 10 frame được giao: `s01f13`, `s01f28`, `s02f37`, `s02f54`, `s03f21`, `s03f59`, `s04f20`, `s04f50`, `s05f15`, `s05f39`. Hệ điều hành Windows 11, trình duyệt Google Chrome, thực hiện trên CVAT 3D (`app.cvat.ai` tương thích SDK `v2.83.0`, tài khoản `bui34`). Học viên trao đổi và đối chiếu chéo: `2A202600123`.
+- **Tổng quan kết quả gán nhãn:** Tổng cộng đã vẽ **60 cuboid** (dạng **Shape**) trên 10 frame, mỗi frame có đều đặn **6 cuboid** (tất cả các frame từ `s01f13` đến `s05f39` đều có 6 cuboid/frame vì ưu tiên chọn các phương tiện và người đi bộ có cụm điểm rõ ràng nhất trong vùng lân cận quanh xe thu dữ liệu). Công cụ `selfcheck` gắn cờ cảnh báo **22/60 cuboid** (chủ yếu là cảnh báo chiều rộng `width` của một số xe con nhỉnh hơn ngưỡng `2.30 m` khoảng `0.07 m – 0.42 m` do bao trọn cả gương chiếu hậu/rìa điểm, hoặc độ cao đáy ở vị trí vỉa hè/vật bị che phần gầm). Phần em tự tin nhất là **hướng mũi tên yaw (`+X`) và phân loại class** (đối chiếu kỹ với 7 góc camera, không có cuboid nào bị `length < width` hay ngược đầu 180°); phần còn cần rèn luyện thêm là **căn chiều rộng (`width`) của các xe ở xa trên `20 m`** và **ước lượng độ cao đáy (`z_bottom`)** khi phần bánh xe bị dải phân cách che khuất.
+- **Cách thao tác trên CVAT 3D:**
+  1. **Đổi góc nhìn:** Trong khung 3D (Perspective), giữ chuột trái kéo để xoay (xoay thẳng đứng nhìn từ trên xuống kết hợp lăn con lăn thu nhỏ để quét toàn cảnh 360°), giữ chuột phải kéo để dời mặt phẳng nhìn, và nháy đúp vào khoảng trống để quay về góc nhìn mặc định.
+  2. **Vẽ và chỉnh một cuboid:** Chọn công cụ vẽ Cuboid trên thanh trái, chọn đúng class (`Car`, `Truck`, `Bus`, `Cyclist`, `Pedestrian`), bấm **Shape** (không dùng Track), đưa con trỏ vào cụm điểm của vật rồi **nháy đúp chuột trái** để đặt hộp; sau đó chọn hộp để chỉnh vị trí tâm, chiều dài, chiều rộng, góc xoay `yaw` ở khung **Top** và chỉnh chiều cao, hạ đáy chạm mặt đường ở khung **Side** và **Front** (không xoay ở Side/Front).
+  3. **Bật mũi tên hướng và kiểm tra trên ảnh camera:** Trong mục **Appearance**, tích bật **Cuboid orientation** để hiển thị trục cục bộ của hộp và xoay chấm tròn ở khung **Top** sao cho vạch đỏ ngắn (`+X`) chỉ đúng về đầu xe/hướng di chuyển; sau khi lưu và xuất Bảng A, chạy `python scripts/lab.py preview` để đối chiếu hình chiếu 3D của các cuboid trên cả 7 ảnh camera trong `work/xem/`.
+
+## 2. Đọc frame (Bước 2)
+
+Hai frame đọc kỹ đầu tiên là `s01f13` và `s01f28`. Ảnh minh họa: `t1-s01f13-3d.png`, `t1-s01f13-top.png`, `t1-s01f28-3d.png`, `t1-s01f28-top.png` (ảnh nhìn từ trên xuống đã đánh dấu hướng phía trước `−y`, trục `+x` sang trái và trục `+y` ra sau).
+
+| Frame | Phía trước xe ở cạnh nào của ảnh nhìn từ trên xuống; +x, +y chỉ về đâu | Mặt đường (phẳng/dốc; thấp hơn LiDAR ~ m) | Vật xa nhất đọc được (~ m) | Loại vật thấy | Vật phía sau / hai bên | Cụm chưa đọc được |
+|---|---|---|---|---|---|---|
+| `s01f13` | Phía trước xe (`−y`, hướng nhìn của `cam01`, `cam03`) hướng lên **cạnh trên** của ảnh BEV; trục `+x` chỉ sang **cạnh trái** (bên trái xe), trục `+y` chỉ xuống **cạnh dưới** (phía sau xe). | Mặt đường phẳng; các vòng cung tia LiDAR trên mặt đường nằm ở `z ≈ -1.70 m` đến `-1.80 m` (thấp hơn tâm LiDAR khoảng `1.7 m`). | Khoảng `45 m – 50 m` dọc theo làn đường phía trước và phía sau. | `Car`, `Bus`, `Pedestrian`. | Bên trái phía trước gần (`x = 3.010 m, y = -4.200 m`, cách `5.17 m`) có xe con màu xanh dương (`cam01`, `cam06`); bên phải phía sau (`x = -7.260 m, y = 6.110 m`, cách `9.49 m`) có người đi bộ đứng ở nhà chờ xe buýt (`cam08`, `cam09`); phía sau (`+y`, `cam09`) có hai xe con ở cự ly `20.37 m` và `29.41 m`. | Cụm điểm lẫn vào dải cây xanh phân cách bên trái và phía sau mái che trạm xe buýt bên phải ở khoảng cách `> 35 m`, tia điểm bị tán cây cắt rời không rõ hình khối xe. |
+| `s01f28` | Phía trước xe (`−y`, hướng nhìn của `cam01`, `cam03`) hướng lên **cạnh trên** của ảnh BEV; trục `+x` chỉ sang **cạnh trái**, trục `+y` chỉ xuống **cạnh dưới** (phía sau xe). | Mặt đường phẳng; cao độ mặt đường quanh xe ở mức `z ≈ -1.71 m` đến `-1.83 m` (thấp hơn LiDAR khoảng `1.7 m`). | Khoảng `45 m – 50 m` dọc theo trục đường chính. | `Car`, `Truck` (và các xe hai bánh đỗ trên vỉa hè bên phải). | Bên trái ở làn ngược chiều (`+x = 11.6 m – 12.1 m`, thấy rõ trên `cam05`, `cam06`) có 1 xe tải trắng (`idx 3`, cách `11.76 m`) và 2 xe con tối màu (`idx 4` cách `14.93 m`, `idx 5` cách `13.78 m`); phía sau bên phải (`x = -3.010 m, y = 6.390 m`, cách `7.06 m`, `cam08`, `cam09`) có xe con màu trắng và phía sau xa hơn (`y = 17.360 m`, cách `17.62 m`, `cam09`) có một xe con khác. | Dọc vỉa hè bên phải (`cam07`, `cam08`) có dãy xe hai bánh đỗ sát nhau dưới hàng cây và bụi cây ven đường tạo thành dải điểm dính liền, không tách riêng được từng vật. |
+
+- **3 điều chỉ camera cho biết (lấy từ `s01f13` và `s01f28`):**
+  1. Màu sắc và đặc điểm bề mặt phương tiện (ở `s01f13` biết xe con `#1` màu xanh dương, xe con `#2` màu trắng, xe buýt `#5` màu trắng-đỏ; ở `s01f28` biết xe tải `#3` màu trắng thùng lửng và xe con `#6` màu trắng).
+  2. Vạch kẻ làn đường liền/đứt, vạch xương cá vàng trên mặt đường, hệ thống biển báo giao thông màu xanh trên cao và đèn tín hiệu ở ngã tư.
+  3. Phân biệt chắc chắn đầu xe với đuôi xe ở xa (nhờ nhìn thấy kính chắn gió trước hay cụm đèn hậu) và nhận diện được người đi bộ `#4` ở `s01f13` đang đứng chờ tại trạm xe buýt có khung biển quảng cáo.
+- **3 điều chỉ LiDAR cho biết (lấy từ `s01f13` và `s01f28`):**
+  1. Tọa độ không gian 3 chiều `(x, y, z)` và khoảng cách ngang chính xác theo đơn vị mét từ cảm biến tới tâm vật (ví dụ ở `s01f13`, xe con `#1` cách `5.17 m`, xe con `#2` cách `18.46 m`, xe buýt `#5` cách `29.95 m`).
+  2. Kích thước hình học thực tế Dài × Rộng × Cao (`length, width, height`) tính bằng mét của từng đối tượng và độ cao thực của mặt đường (`z ≈ -1.7 m`).
+  3. Cấu trúc hình học 360° không bị méo phối cảnh (vật ở xa hay ở rìa ảnh camera góc rộng vẫn giữ đúng kích thước mét trên mặt phẳng chiếu bằng BEV).
+
+Tám frame lướt:
+
+| Frame | Phía trước ở cạnh nào của ảnh nhìn từ trên xuống | Điều lạ (nếu có) |
+|---|---|---|
+| `s02f37` | Cạnh trên (`−y` hướng lên trên, `+x` sang trái) | Bên phải (`x ≈ -8.5 m` đến `-9.2 m`, `cam07`, `cam08`) có người đi bộ và người đi xe hai bánh sát lề đường; một số cụm điểm bị cây xanh ven đường che khuất một phần. |
+| `s02f54` | Cạnh trên (`−y` hướng lên trên, `+x` sang trái) | Làn ngược chiều bên trái (`x ≈ 4.7 m – 6.1 m`) có nhiều xe con bị dải cây phân cách giữa đường chắn mất phần bánh xe bên dưới, làm điểm LiDAR chỉ xuất hiện ở nửa thân trên (`idx 3` có `z_bottom = -1.110 m`). |
+| `s03f21` | Cạnh trên (`−y` hướng lên trên, `+x` sang trái) | Khu vực giao lộ rộng, có phương tiện chuyển hướng ngang ở bên phải (`x ≈ -18.5 m` đến `-20.5 m`) với góc `yaw_deg ≈ 0.0°` vuông góc với hướng đường chính. |
+| `s03f59` | Cạnh trên (`−y` hướng lên trên, `+x` sang trái) | Phía sau bên trái ở xa (`dist_m = 44.59 m`) có dải điểm cấu trúc dài dọc công trình/lề đường dễ nhầm với thùng xe tải dài; phía sau `19.36 m` có xe buýt lớn gây vùng bóng che phía sau nó. |
+| `s04f20` | Cạnh trên (`−y` hướng lên trên, `+x` sang trái) | Các phương tiện tập trung nhiều ở các làn bên phải (`x` âm từ `-3.05 m` đến `-6.98 m`) và phía sau có người đi xe hai bánh (`idx 6`, `dist_m = 12.95 m`) có cụm điểm phần bánh dưới khá thưa. |
+| `s04f50` | Cạnh trên (`−y` hướng lên trên, `+x` sang trái) | Có hai xe con ở rất gần bên phải phía trước (`dist_m = 7.24 m` và `7.79 m`) cho mật độ điểm cực dày (`2005` và `2998` điểm), tạo bóng che khuất một góc chéo phía trước bên phải. |
+| `s05f15` | Cạnh trên (`−y` hướng lên trên, `+x` sang trái) | Xe con `idx 2` chạy sát bên phải (`x = -4.550 m, y = -0.870 m`, `dist_m = 4.63 m`) thu được tới `5536` điểm LiDAR; bên trái có xe tải `idx 3` (`dist_m = 8.33 m`) có gầm và thùng cao trên nền dải phân cách. |
+| `s05f39` | Cạnh trên (`−y` hướng lên trên, `+x` sang trái) | Phía trước có xe buýt lớn (`idx 2`, `dist_m = 25.91 m`) đi song song với xe con (`idx 4`, `dist_m = 25.71 m`); phía sau xa (`y = 56.330 m`, `dist_m = 56.40 m`) có xe con `idx 5` chỉ còn `29` điểm rất thưa. |
+
+## 3. Ba cuboid có hướng dẫn (Bước 3)
+
+Ảnh chụp màn hình: `t2-a-car.png`, `t2-b-bus-truck.png`, `t2-c-ped-cyclist.png`.
+
+| Vật | Frame, idx | Class | Mũi tên yaw đúng hướng? | Đáy chạm đường? | Đã kiểm Top/Side/Front + ảnh? | Kích thước trong bảng 4.3? |
+|---|---|---|---|---|---|---|
+| (a) xe con gần | `s01f13`, `idx 1` | `Car` | Đúng hướng (`yaw_deg = 267.2°`, hướng thẳng về phía trước `−y` cùng chiều xe thu dữ liệu). | Chạm đường (`z_bottom = -1.900 m`, `ground_gap_m = -0.14 m`). | Đã kiểm đủ Top, Side, Front và đối chiếu khớp với xe xanh dương trên `cam01`, `cam06`. | `l = 4.690 m, w = 1.810 m, h = 1.760 m` — nằm gọn trong khoảng chuẩn xe con/SUV của Bảng 4.3 (`l: 3.8–5.3 m, w: 1.70–2.10 m, h: 1.40–2.10 m`). |
+| (b) xe buýt hoặc xe tải | `s01f13`, `idx 5` | `Bus` | Đúng hướng (`yaw_deg = 284.4°`, mũi tên `+X` hướng về đầu xe buýt phía trước theo hướng di chuyển). | Chạm đường (`z_bottom = -1.940 m`, `ground_gap_m = -0.19 m`). | Đã kiểm đủ Top, Side, Front và đối chiếu với xe buýt trắng-đỏ trên `cam01`, `cam03`. | `l = 12.710 m, w = 3.360 m, h = 3.700 m` — chiều dài và cao sát chuẩn xe buýt thường (`l: 10.0–12.5 m, h: 3.00–3.50 m`), chiều rộng `3.360 m` nhỉnh hơn mức `2.60 m` do bao cả gương chiếu hậu lớn và điểm rìa ở cự ly `29.95 m`. |
+| (c) người đi bộ hoặc xe hai bánh | `s01f13`, `idx 4` | `Pedestrian` | Đúng hướng (`yaw_deg = 0.0°`, căn theo hướng người đứng tại trạm chờ xe buýt). | Đáy chạm mặt nền vỉa hè nơi người đứng (`z_bottom = -1.260 m`, cao hơn mặt đường nhựa dưới lòng đường `0.46 m`). | Đã kiểm đủ Top, Side, Front và đối chiếu với người đứng ở nhà chờ trên `cam08`, `cam09`. | `l = 0.550 m, w = 0.710 m, h = 1.620 m` — nằm hoàn toàn trong khoảng chuẩn Người lớn của Bảng 4.3 (`l: 0.4–0.9 m, w: 0.5–0.9 m, h: 1.50–1.95 m`). |
+
+- **Vòng hiệu chuẩn và thống nhất guideline:** Khi so sánh với cách hiểu guideline chung, điểm dễ lệch nhất giữa các học viên là (1) quên xoay trục `+X` của cuboid dọc theo chiều dài thân xe dẫn tới `length` và `width` bị đảo nhau hoặc mũi tên ngược 180°, và (2) chỉ bóp hộp theo cụm điểm nhìn thấy ở một mặt mà không suy luận đủ kích thước thực của xe theo Bảng 4.3 khi mặt khuất không có tia LiDAR. Cách hiểu chốt theo guideline: luôn bật `Cuboid orientation`, dùng ảnh camera xác định đầu xe để xoay vạch đỏ ngắn `+X` ở khung **Top** trước, sau đó kéo đủ kích thước bao trọn phần suy luận được và hạ đáy chạm mặt đường ở **Side/Front**.
+- **Các vật bỏ qua vì không đủ cơ sở:**
+  - Ở `s01f13` (phía trước quá `45 m`, hướng `−y` trên `cam03`): có cụm dưới `10` điểm rất thưa phía xa trước mặt xe buýt, không rõ ranh giới thân xe nên bỏ qua (`LOW_VISIBILITY` / `UNCERTAIN_SCOPE`).
+  - Ở `s01f28` (vỉa hè bên phải `x ≈ -9 m` đến `-12 m`, thấy trên `cam07`, `cam08`): có dãy xe đạp/xe máy dựng trên vỉa hè không có người lái và bị bụi cây che khuất một phần; theo guideline xe hai bánh dựng bên đường không có người lái thì không vẽ (`UNCERTAIN_CLASS` / ngoài phạm vi `Cyclist`).
+
+## 4. Bốn hiện tượng chất lượng (Bước 4)
+
+Nguyên nhân dưới đây đều được ghi dưới dạng **giả thuyết**. Các hiện tượng được tìm trực tiếp trên bộ frame cá nhân (và đối chiếu thêm trên dữ liệu bài lab):
+
+| Hiện tượng | Frame / tên ảnh / nguồn | Nguyên nhân (giả thuyết) | Thấy gì trên point cloud | Hệ quả khi gán (theo guideline) |
+|---|---|---|---|---|
+| 1. Bóng che | `s01f13` (phía sau xe con `#1` và xe buýt `#5`) / `t4-1-bong-che.png` / task cá nhân `D13-2A202603260` | **Giả thuyết:** Tia laser từ LiDAR phát ra theo đường thẳng bị thân xe con `#1` (ở gần `5.17 m`) và thân xe buýt `#5` chắn ngang nên không thể truyền tới vùng không gian và các vật nằm ngay phía sau lưng chúng. | Xuất hiện một vùng hình quạt tối đen hoàn toàn không có điểm LiDAR mặt đường cũng như bị khuyết mất một phần mặt khuất của các phương tiện nằm sau vật cản. | Vùng trống sau vật chắn là vùng chưa quan sát được chứ không phải đường trống; với vật bị che khuất một phần, phải bật thuộc tính `occluded` và kéo cuboid bao trọn cả phần thể tích bị che suy luận được theo Bảng 4.3. |
+| 2. Thưa ở xa | `s03f59` (`idx 6`, `Car` ở `dist_m = 37.08 m`) và `s05f39` (`idx 5`, `Car` ở `dist_m = 56.40 m`) / `t4-2-thua-o-xa.png` / task cá nhân `D13-2A202603260` | **Giả thuyết:** Các chùm tia của LiDAR 40 tia phân kỳ theo góc khi truyền đi xa, khiến khoảng cách giữa hai vòng tia liên tiếp và giữa các điểm trên cùng một tia giãn rộng ra theo khoảng cách. | Xe con `s03f59 #6` ở `37.08 m` chỉ còn `86` điểm (và `s05f39 #5` ở `56.40 m` chỉ còn `29` điểm), các điểm chỉ tạo thành 1–2 vệt cắt ngang ở đuôi/sườn xe chứ không phủ kín bề mặt. | Chỉ vẽ cuboid nếu còn thấy khoảng `15% – 20%` thể tích hoặc kết hợp ảnh camera suy luận chắc chắn được hình dáng và kích thước theo Bảng 4.3; nếu quá thưa không đủ cơ sở thì bỏ qua và ghi nhận `LOW_VISIBILITY` (không đoán bừa). |
+| 3. Phản xạ thấp / ít điểm bất thường | `s01f28` (`idx 4`, `Car` tối màu ở `dist_m = 14.93 m`) / `t4-3-phan-xa-thap.png` / task cá nhân `D13-2A202603260` | **Giả thuyết:** Lớp sơn xe màu đen/tối hấp thụ phần lớn năng lượng chùm tia hồng ngoại của LiDAR, đồng thời bề mặt kính chắn gió nghiêng làm tia laser phản xạ gương đi hướng khác thay vì quay về đầu thu. | Dù ở khoảng cách khá gần (`14.93 m`), vùng kính và một phần nắp capo/thân xe tối màu bị rỗng điểm hoặc có cường độ phản xạ (`intensity`) tối hơn hẳn so với xe tải màu trắng `idx 3` ở ngay cạnh (`11.76 m`, `2291` điểm). | Ghi nhận nguyên nhân là **giả thuyết** (không khẳng định tuyệt đối); khi vẽ cuboid phải đối chiếu ảnh camera (`cam05`, `cam06`) và căn kích thước chuẩn theo Bảng 4.3 để bao hết cả phần kính/mui xe bị thiếu điểm. |
+| 4. Điểm lạ | `s02f37` / `s03f59` (các cụm điểm nhiễu lơ lửng/dưới mặt đường) / `t4-4-diem-la.png` / task cá nhân `D13-2A202603260` | **Giả thuyết:** Tia laser bị phản xạ đa đường (multipath reflection) qua bề mặt kính phương tiện, mặt đường ướt hoặc bụi/nhiễu điện tử của cảm biến làm sai lệch thời gian bay (Time-of-Flight). | Xuất hiện các điểm hoặc cụm điểm nằm lẻ loi lơ lửng trên không hoặc nằm âm sâu bất thường bên dưới mặt phẳng đường (`z < -2.0 m`), không gắn với bất kỳ vật thể thật nào trên ảnh camera. | Tuyệt đối **không gán nhãn** các cụm điểm lạ này thành vật thể; khi chỉnh kích thước cuboid của xe thật, không nới rộng hộp theo các điểm nhiễu hay quầng sáng xung quanh. |
+
+## 5. Số từ cuboid của tôi (Bước 5)
+
+Số liệu dưới đây trích xuất trực tiếp từ `submission/D13-2A202603260-bangA.csv` và cột `points_in` của `submission/D13-2A202603260-tukiem.csv`. Mặt đường chuẩn ở khoảng `z ≈ -1.70 m`:
+
+| Cuboid (frame, idx, class) | z | h | z đáy = z − h/2 | dist_m | r = √(x²+y²+z²) | yaw_deg | Nhận xét (lơ lửng / chìm / chạm đường) |
+|---|---|---|---|---|---|---|---|
+| `s01f13`, `idx 2`, `Car` (`x = 3.430 m, y = -18.140 m`) | `-1.070 m` | `1.410 m` | `-1.775 m` | `18.46 m` | `18.49 m` | `270.6°` | **Chạm đường** (`z_bottom = -1.775 m` lệch chưa tới `0.08 m` so với `-1.70 m`, `ground_gap_m = -0.01 m`). |
+| `s01f28`, `idx 2`, `Car` (`x = 3.910 m, y = -12.140 m`) | `-1.030 m` | `1.590 m` | `-1.825 m` | `12.75 m` | `12.80 m` | `270.0°` | **Chạm đường** (`z_bottom = -1.825 m` nằm trong ngưỡng `±0.30 m` quanh `-1.70 m`, `ground_gap_m = -0.00 m`). |
+| `s02f54`, `idx 3`, `Car` (`x = 4.950 m, y = 13.120 m`) | `-0.610 m` | `1.000 m` | `-1.110 m` | `14.02 m` | `14.04 m` | `89.4°` | **Lơ lửng** (`z_bottom = -1.110 m` cao hơn mức `-1.70 m` khoảng `0.59 m`, `ground_gap_m = 0.84 m` vì phần bánh xe dưới bị dải cây phân cách giữa đường che khuất nên hộp chỉ mới ôm phần thân trên). |
+
+- **(a) Cuboid gần nhất và xa nhất:**
+  - **Cuboid gần nhất:** `s05f15, idx 2, Car` (`x = -4.550 m, y = -0.870 m, z = -0.790 m`) có khoảng cách ngang `dist_m = 4.63 m` và khoảng cách 3D `r = √((-4.550)² + (-0.870)² + (-0.790)²) = 4.70 m`.
+  - **Cuboid xa nhất:** Tính trên toàn bộ Bảng A là `s05f39, idx 5, Car` (`x = -2.750 m, y = 56.330 m, z = -1.200 m`) với `dist_m = 56.40 m` và `r = √((-2.750)² + 56.330² + (-1.200)²) = 56.41 m`. Nếu tính riêng trong phạm vi chấm điểm `≤ 50 m`, cuboid xa nhất là `s03f59, idx 1, Truck` (`x = 23.050 m, y = 38.170 m, z = -0.030 m`) với `dist_m = 44.59 m` và `r = 44.59 m` (còn với lớp `Car` trong `≤ 50 m` là `s02f54, idx 6, Car` với `dist_m = 32.79 m` và `r = 32.80 m`).
+- **(b) So sánh kích thước `l, w, h` của một người đi bộ và một xe con với Bảng 4.3:**
+  - **Người đi bộ (`s01f13, idx 4, Pedestrian`):** `length = 0.550 m, width = 0.710 m, height = 1.620 m`. So với Bảng 4.3 (Người lớn: `Dài 0.4–0.9 m, Rộng 0.5–0.9 m, Cao 1.50–1.95 m`), cả 3 chiều đều nằm hoàn toàn trong khoảng tham chiếu. (Ngược lại, với `s02f37, idx 5, Pedestrian` có `l = 0.910 m, w = 0.610 m, h = 2.030 m` thì `length = 0.910 m` và `height = 2.030 m` vượt nhẹ khoảng chuẩn `0.01 m – 0.08 m` do hộp bao thêm khoảng hở nhỏ trên đầu và bước chân).
+  - **Xe con (`s01f13, idx 3, Car`):** `length = 4.990 m, width = 2.560 m, height = 1.870 m`. So với Bảng 4.3 (SUV/van chở người: `Dài 4.4–5.3 m, Rộng 1.80–2.10 m, Cao 1.65–2.10 m`), chiều dài `4.990 m` và chiều cao `1.870 m` khớp chuẩn, nhưng chiều rộng `width = 2.560 m` nằm ngoài khoảng (`> 2.10 m`, và bị `selfcheck` cờ `> 2.30 m`) vì ở khoảng cách `29.41 m` các điểm phản xạ ở gương chiếu hậu và cạnh sườn bị thưa/loe nhẹ khiến khi kéo tay ở khung Top bị nới rộng dư sang hai bên.
+- **(c) Góc `yaw_deg` của xe cùng chiều phía trước và xe ngược chiều:**
+  - **Xe cùng chiều phía trước:** `s01f13, idx 2, Car` có `yaw_deg = 270.6°` và `s01f28, idx 2, Car` có `yaw_deg = 270.0°` — rất sát giá trị lý thuyết **`270.0°`** (hướng thẳng theo trục `−y`).
+  - **Xe ngược chiều:** `s01f28, idx 4, Car` có `yaw_deg = 89.4°` và `s02f54, idx 1, Car` có `yaw_deg = 90.5°` — rất sát giá trị lý thuyết **`90.0°`** (hướng ngược lại theo trục `+y`).
+
+Mật độ theo khoảng cách (4 cuboid lớp `Car` ở các khoảng cách `dist_m` tăng dần):
+
+| Cuboid (frame, idx, class) | dist_m | Số điểm (`points_in`) |
+|---|---|---|
+| `s01f13`, `idx 1`, `Car` | `5.17 m` | `2759` |
+| `s01f28`, `idx 2`, `Car` | `12.75 m` | `931` |
+| `s02f54`, `idx 4`, `Car` | `22.47 m` | `305` |
+| `s03f59`, `idx 6`, `Car` | `37.08 m` | `86` |
+
+- **Quy luật mật độ theo khoảng cách:** Khi khoảng cách `dist_m` từ LiDAR tới xe tăng lên gấp khoảng `2` lần thì số điểm `points_in` nằm trong cuboid giảm đi khoảng `3` đến `3.5` lần (suy giảm xấp xỉ theo hàm nghịch đảo bình phương khoảng cách $1/d^2$ do độ phân kỳ góc của các tia laser). Số liệu thực tế của em (`2759` điểm ở `5.17 m`; `931` điểm ở `12.75 m`; `305` điểm ở `22.47 m`; `86` điểm ở `37.08 m`; và `29` điểm ở `56.40 m` tại `s05f39 #5`) bám rất sát đường cong trung vị của xe con trong slide bài giảng (`1968` điểm ở `0–10 m`, `718` điểm ở `10–20 m`, `214` điểm ở `20–30 m`, `72` điểm ở `30–40 m`, `19` điểm ở `60–80 m`).
+- **Tự kiểm và chỉnh sửa sau `preview` / `selfcheck`:**
+  - **Hai cuboid đã sửa:** (1) `s01f13, idx 1, Car`: ban đầu đặt hộp lập phương mặc định kích thước quá lớn (`L = 13.23 m, W = 3.40 m, H = 3.70 m`) chưa ôm đúng thân xe con màu xanh dương bên trái, sau đó đã thu gọn kích thước về `l = 4.690 m, w = 1.810 m, h = 1.760 m` và xoay `yaw_deg = 267.2°` khớp với `cam01`, `cam06`; (2) `s05f39, idx 3, Car`: tinh chỉnh lại bề rộng về `width = 1.860 m`, chiều cao `height = 1.550 m` và hạ đáy `z_bottom = -1.795 m` (`ground_gap_m = -0.01 m`) để hết hoàn toàn cờ cảnh báo kích thước và độ cao đáy.
+  - **Các cảnh báo giữ nguyên kèm lý do:** (1) `s01f13, idx 4, Pedestrian` bị cờ `đáy cao hơn mặt đường 0.46 m` và `373 điểm sát ngay ngoài mép`: giữ nguyên vì đối chiếu `cam08`, `cam09` thấy người đi bộ này đang đứng trên thềm vỉa hè nhà chờ xe buýt (cao hơn mặt đường nhựa dưới lòng đường) và đứng sát khung vách nhà chờ nên vùng vỏ `0.25 m` quanh hộp chứa nhiều điểm của vách nhà chờ; (2) Một số hộp `Car` có `width` trong khoảng `2.31 m – 2.56 m` (như `s05f39 #1` với `width = 2.310 m`, `s02f37 #3` với `width = 2.370 m`): giữ nguyên vì hộp được kéo bao trọn cả điểm phản xạ ở hai gương chiếu hậu và không lấn sang phương tiện khác.
+- **Đổi kiểm chéo:** Đã đổi kiểm với học viên `2A202600123`. Hai con số đối chiếu trực tiếp với file `D13-2A202603260-bangA.csv`: (1) `s01f13, idx 1, Car` có `dist_m = 5.17 m` và `z_bottom = -1.900 m`; (2) `s01f28, idx 2, Car` có `dist_m = 12.75 m` và `yaw_deg = 270.0°`. Kết quả: cả hai con số trong báo cáo khớp hoàn toàn 100% với Bảng A.
+
+## 6. Ý nghĩa của nhãn, cách dùng AI và điều còn chưa chắc
+
+- **(a) Ý nghĩa từ phía model 3D Object Detection sẽ học trên nhãn này:**
+  1. **Vì sao nhãn 3D phải đo bằng mét chứ không phải pixel:** Model phát hiện vật thể 3D trên xe tự hành (như PointPillars, CenterPoint) hoạt động trong không gian vật lý thực để phục vụ hệ thống lập kế hoạch chuyển động (motion planning) và kiểm soát phanh/lái; đo bằng đơn vị mét `(x, y, z, l, w, h)` giúp kích thước vật thể bất biến theo khoảng cách (một chiếc xe con dài `4.5 m` dù ở cách `5 m` hay `40 m` vẫn có nhãn `length = 4.5 m`), trong khi kích thước theo pixel trên ảnh 2D bị co nhỏ theo phép chiếu phối cảnh và phụ thuộc vào tiêu cự từng camera.
+  2. **Vì sao vật thưa điểm cần quy tắc riêng (ngưỡng 15–20% thể tích):** Khi vật ở xa hoặc bị khuất chỉ còn vài điểm rời rạc, nếu người gán nhãn cố đoán mò kích thước và hướng yaw thì nhãn sinh ra sẽ có phương sai (noise) rất lớn; việc đưa các hộp "đoán mò" sai vị trí/hướng đó vào tập huấn luyện sẽ làm hàm mất mát (loss function) phạt oan model hoặc dạy model sinh ra nhiều dự đoán giả (false positives) trên các cụm điểm nhiễu thưa thớt.
+- **(b) Cách dùng AI:**
+  - **Công cụ:** Trợ lý AI tích hợp trong IDE (Antigravity).
+  - **Câu hỏi chính:** Hỏi cách thiết lập môi trường ảo `.venv`, quy trình đóng gói `bundle` khi dùng CVAT Online, ý nghĩa thông báo `Camera calibration is unavailable` khi click vào ảnh 2D trên CVAT, và cách kiểm tra định dạng bài nộp bằng `check_submission.py`.
+  - **Cách dùng kết quả:** Dùng hướng dẫn của AI để chạy các lệnh kỹ thuật (`dry`, `bundle`, `preview`, `selfcheck`, `pack`, `check_submission.py`), hiểu cách chỉnh cuboid ở 3 khung `Top`, `Side`, `Front` và tự đối chiếu số liệu từ Bảng A và phiếu tự kiểm vào báo cáo.
+- **(c) Điều còn chưa chắc / lỗi phát hiện để rút kinh nghiệm:**
+  - Hộp `s03f59, idx 1, Truck` ở khoảng cách xa `dist_m = 44.59 m` đang bị kéo quá lớn (`length = 36.520 m, width = 7.820 m`) do bao trùm cả dải điểm công trình/rào chắn ven đường ở xa; và hộp `s02f54, idx 3, Car` (`z_bottom = -1.110 m`) mới chỉ bao phần thân trên của xe bên kia dải phân cách nên đáy còn cao hơn mặt đường. Nếu chỉnh sửa lại trên CVAT, em sẽ thu hẹp hộp `s03f59 #1` về đúng kích thước cụm điểm xe hoặc xóa nếu là cấu trúc tĩnh, và hạ đáy `s02f54 #3` xuống `z_bottom ≈ -1.70 m` để đủ chiều cao thực `height ≈ 1.55 m` của xe con.
